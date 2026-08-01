@@ -11,7 +11,7 @@ The composition is implemented in docker-compose.yml and a small PHP Dockerfile 
 
 Quick summary of services
 
-- nginx_wp: nginx:1.27-alpine serving files on host port 82 -> container:80
+- nginx_wp: nginx:1.27-alpine serving files on host port 80 -> container:80
 - php_wp: custom image (built from php/Dockerfile) running php-fpm
 - db_wp: MySQL database
 
@@ -21,6 +21,7 @@ Prerequisites
 - Docker Compose V2 (docker compose CLI)
 - An external Docker network named "proxy" (the compose file expects a network called `proxy` to exist)
   - Create it with: docker network create proxy
+  - If you already have a network proxy with other name, just change on services and networks sections
 
 Important notes (read before running)
 
@@ -30,6 +31,7 @@ Important notes (read before running)
 
   cp .env.example .env
 
+- This file is required. If .env is missing, MySQL will start without the expected credentials and the database container may become unhealthy.
 - Ensure the following variables are set in .env (edit as needed):
 
   DB_NAME=wordpress
@@ -45,18 +47,22 @@ Important notes (read before running)
   - Remove the host mount to use the WordPress files from the image (recommended for quick testing).
   - OR populate ./wordpress with WordPress code (git clone https://github.com/WordPress/WordPress.git ./wordpress) before bringing up the stack.
   - OR use a named volume instead of a host mount so the image's content remains available.
+- Recommended automated setup script:
 
-3) read_only: true on php_wp
-- php_wp sets read_only: true. This prevents writes to /var/www/html from inside the container; this is intentional for security to avoid unauthorized modifications.
-- To allow theme/plugin/uploads safely while keeping the main installation read-only:
-  - Mount only wp-content (or specific subfolders like wp-content/uploads or wp-content/themes) as writable volumes.
-  - Manually set ownership/permissions on the host so the container user (www-data, UID 33) can write. Example commands to run on the host:
+  ./init-wordpress.sh
 
-    sudo chown -R 33:33 ./wordpress/wp-content
-    sudo find ./wordpress/wp-content -type d -exec chmod 755 {} \\\;
-    sudo find ./wordpress/wp-content -type f -exec chmod 644 {} \\\;
+  This checks .env, clones WordPress if needed, and verifies local ownership/permissions for the Wordpress mount.
 
-  - Alternatively, remove read_only if you prefer full write access (not recommended for production).
+3) php_wp filesystem permissions
+- For local development, php_wp is configured to use a writable mount for ./wordpress.
+- The container user inside php_wp is www-data (UID 82/GID 82), so files must be writable by that user.
+- Example commands to set ownership on the host:
+
+    sudo chown -R 82:82 ./wordpress
+    sudo find ./wordpress -type d -exec chmod 755 {} \\;
+    sudo find ./wordpress -type f -exec chmod 644 {} \\;
+
+- If you later enable read_only: true for security, then mount only wp-content or specific writable subfolders and ensure correct ownership.
 
 4) MySQL image tag
 - The compose file uses image: mysql:8.4. This tag is valid and can be used as provided. If you need a different database image for compatibility reasons, update docker-compose.yml accordingly.
@@ -89,11 +95,32 @@ Usage — Quick start
 
    or remove the host mount from docker-compose.yml to let the container image provide the files.
 
+   If the folder is missing or empty, you can also use the helper script:
+
+   ./init-wordpress.sh
+
+   This will clone the official WordPress repository into ./wordpress.
+
 4. Start the stack (build php image and run services):
 
    docker compose up --build -d
 
-5. Open WordPress in a browser at: http://localhost:82
+5. Open WordPress in a browser at: http://localhost:80
+
+Automated setup
+
+- Run the helper script before starting containers:
+
+  ./init-wordpress.sh
+
+- This script checks:
+  - that .env exists
+  - that ./wordpress contains WordPress files
+  - that ./wordpress is owned by UID/GID 82 (www-data)
+
+- After the script reports OK, run:
+
+  docker compose up --build -d
 
 Troubleshooting
 

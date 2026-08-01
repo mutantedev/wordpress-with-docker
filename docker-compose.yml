@@ -2,12 +2,12 @@ services:
   nginx_wp:
     image: nginx:1.27-alpine
     restart: unless-stopped
-    ports:
-      - "82:80"
-    # expose:
-    #   - "80"
+    # ports:          # <-- Discomment in your local environment if you want to access the service directly
+    #   - "83:80"     # <-- If your port 80 is already in use, you can change the host port to another one (e.g. "8080:80")
+    expose:
+      - "80"
     volumes:
-      - ./wordpress:/var/www/html:ro        # <-- pasta local
+      - ./wordpress:/var/www/html:ro        # <-- local directory and files
       - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
     depends_on:
       - php_wp
@@ -26,10 +26,10 @@ services:
   php_wp:
     build: ./php
     restart: unless-stopped
-    # user: "1000:1000"
+    # user: "1000:1000"                       <-- Discomment in your local environment for your current user and group to avoid permission issues
     volumes:
-      - ./wordpress:/var/www/html           # <-- pasta local
-    read_only: true
+      - ./wordpress:/var/www/html           # <-- local directory and files
+    read_only: true                         # <-- Comment in your local environment if you want to edit files directly in the container
     tmpfs:
       - /tmp
       - /var/run
@@ -71,7 +71,7 @@ services:
       MYSQL_PASSWORD: ${DB_PASSWORD}
       MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${DB_ROOT_PASSWORD}"]
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -u root -p\"${DB_ROOT_PASSWORD}\" >/dev/null 2>&1"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -98,5 +98,5 @@ networks:
     driver: bridge
   wp_backend:
     driver: bridge
-  proxy:
+  proxy:                    #  <-- for your reverse proxy (e.g. Traefik, Nginx Proxy Manager, etc.)
     external: true
